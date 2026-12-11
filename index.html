@@ -172,12 +172,13 @@ window.claude={use:async n=>{
 /*SEED-INJECT*/</script>
 <script>
 if(window.SEED){try{if(!localStorage.getItem("merch_tracker_v1")&&!localStorage.getItem("merch_notes_v1")){localStorage.setItem("merch_tracker_v1",JSON.stringify(SEED.D||[]));localStorage.setItem("merch_notes_v1",JSON.stringify(SEED.N||[]));if(SEED.DUR)localStorage.setItem("merch_dur",JSON.stringify(SEED.DUR))}}catch(e){}}
-const ST=[["po","PO received"],["sent","PO sent to factory"],["yarnb","Yarn / fabric booking released"],["erp","ERP approval given"],["yarnr","Yarn in-house"],["knit","Knitting"],["dye","Dyeing"],["fabr","Fabric in-house"],["cut","Cutting"],["size","Size set"],["psamp","Print/emb placed"],["precv","Print/emb received"],["wash","Wash (if any)"],["back","Back to factory"],["sew","Sewing"],["insp","Inspection"],["pp","PP sample to factory"],["pack","Packing list"],["ship","Shipping sample"],["exf","Ex-factory"]],DS=[["dsent","Sample sent to buyer"],["dcom","Buyer comments"],["drev","Revised sample sent"],["dpr","Price agreed"]],stg=s=>s.stages||(s.type==="dev"?DS:ST),has=(s,k)=>stg(s).some(x=>x[0]===k);
+const ST=[["po","PO received"],["erpu","ERP update"],["sent","PO sent to factory"],["yarnb","Yarn / fabric booking released"],["erp","ERP approval given"],["yarnr","Yarn in-house"],["knit","Knitting"],["dye","Dyeing"],["fabr","Fabric in-house"],["cut","Cutting"],["size","Size set"],["psamp","Print/emb placed"],["precv","Print/emb received"],["wash","Wash (if any)"],["back","Back to factory"],["sew","Sewing"],["insp","Inspection"],["pp","PP sample to factory"],["pack","Packing list"],["ship","Shipping sample"],["exf","Ex-factory"]],DS=[["dsent","Sample sent to buyer"],["dcom","Buyer comments"],["drev","Revised sample sent"],["dpr","Price agreed"]],stg=s=>s.stages||(s.type==="dev"?DS:ST),has=(s,k)=>stg(s).some(x=>x[0]===k);
 const K="merch_tracker_v1",H=36e5,DY=864e5;
-let D=[],view="ask",openId=null,msg="",AQ=[],editSt=null,sub="run",N=[],delN=null,qry="";
+let D=[],editDet=null,view="ask",openId=null,msg="",AQ=[],editSt=null,sub="run",N=[],delN=null,qry="";
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=i=>document.getElementById(i);
-function load(){try{D=JSON.parse(localStorage.getItem(K))||[]}catch(e){D=[]}try{N=JSON.parse(localStorage.getItem("merch_notes_v1"))||[]}catch(e){N=[]}}
+function migErp(){try{D.forEach(s=>{if(s&&s.type!=="dev"&&!s.stages&&s.done&&s.done.sent&&!s.done.erpu)s.done.erpu=s.done.sent})}catch(e){}}
+function load(){try{D=JSON.parse(localStorage.getItem(K))||[]}catch(e){D=[]}migErp();try{N=JSON.parse(localStorage.getItem("merch_notes_v1"))||[]}catch(e){N=[]}}
 function save(){try{localStorage.setItem(K,JSON.stringify(D))}catch(e){msg="Could not save on this device"}syncOut();render()}
 const G=id=>D.find(s=>s.id===id);
 const fd=ms=>new Date(ms).toLocaleString([],{dateStyle:"medium",timeStyle:"short"});
@@ -349,7 +350,7 @@ async function pdfPic(f){
    const x=Math.max(0,+b.x),y=Math.max(0,+b.y),w=Math.min(1-x,+b.w),h=Math.min(1-y,+b.h);
    if(w>.08&&h>.08)return crop(x,y,w,h)}}catch(e){}
  return crop(.1,.05,.8,.45)}
-const GR=[["Booking",["po","sent","yarnb","erp"]],["Yarn and fabric",["yarnr","knit","dye","fabr"]],["Cutting and print",["cut","size","psamp","precv","wash","back"]],["Sewing and finish",["sew","insp","pp","pack","ship"]]];
+const GR=[["Booking",["po","erpu","sent","yarnb","erp"]],["Yarn and fabric",["yarnr","knit","dye","fabr"]],["Cutting and print",["cut","size","psamp","precv","wash","back"]],["Sewing and finish",["sew","insp","pp","pack","ship"]]];
 const ik=p=>'<svg viewBox="0 0 24 24">'+p+'</svg>';
 function dash(){let r=0,a=0,pr=0,nr=0;const gc=[0,0,0,0],dl=[];
  D.forEach(s=>{alerts(s).forEach(x=>{if(x[0]==="r")r++;else a++});if(s.type==="dev")return;nr++;const S=stg(s);pr+=S.filter(x=>s.done[x[0]]).length/S.length;
@@ -418,8 +419,8 @@ function sNotes(){const a=[];D.forEach(s=>(s.notes||[]).forEach(n=>a.push([n,s])
  return a.length?"<h2>Notes inside styles</h2>"+a.slice(0,20).map(x=>{const n=x[0],s=x[1];return '<div class="cd nt">'+esc(n.t)+'<div class="mu" style="margin-top:6px">'+fd(n.d)+(n.rem?" · ⏰ "+fd(n.rem)+(n.rd?" (done)":""):"")+' · <a href="#" onclick="openId=\''+s.id+'\';sub=\''+(s.type==="dev"?"dev":"run")+'\';view=\'styles\';render();return false">'+esc(s.style)+'</a></div></div>'}).join(""):""}
 const qnHTML=s=>'<div class="cd qn"><div class="row"><input id="qn_'+s.id+'" placeholder="Quick note for '+esc(s.style)+' (add #reminder 12 Dec 5pm for a reminder)"><button class="p" onclick="qNote(\''+s.id+'\')">Add note</button></div></div>';
 function qNote(id){const v=$("qn_"+id).value.trim();if(!v)return;const o=mkNote(v),s=G(id);if(!o){msg=BADREM;return render()}s.notes=s.notes||[];s.notes.unshift(o);msg="Note added to "+s.style+(o.rem?". Reminder set for "+fd(o.rem):"");save()}
-const RL=[["sent","PO to factory (days after PO)"],["yarnb","Yarn booking release (days after PO sent to factory)"],["erp","Your ERP approval (days after booking release)"],["yarnr","Yarn in-house (days after booking release)"],["knit","Knitting (days)"],["dye","Dyeing (days after knitting)"],["cut","Cutting (days)"],["size","Size set (days)"],["precv","Print / embroidery (max days)"],["sew","Sewing (max days)"]];
-let DUR={sent:1,yarnb:4,erp:1,yarnr:7,knit:14,dye:15,fabr:0,cut:3,size:3,psamp:0,precv:7,wash:0,back:0,sew:7,insp:2};
+const RL=[["erpu","ERP update (days after PO)"],["sent","PO to factory (days after ERP update)"],["yarnb","Yarn booking release (days after PO sent to factory)"],["erp","Your ERP approval (days after booking release)"],["yarnr","Yarn in-house (days after booking release)"],["knit","Knitting (days)"],["dye","Dyeing (days after knitting)"],["cut","Cutting (days)"],["size","Size set (days)"],["precv","Print / embroidery (max days)"],["sew","Sewing (max days)"]];
+let DUR={erpu:1,sent:1,yarnb:4,erp:1,yarnr:7,knit:14,dye:15,fabr:0,cut:3,size:3,psamp:0,precv:7,wash:0,back:0,sew:7,insp:2};
 try{Object.assign(DUR,JSON.parse(localStorage.getItem("merch_dur")))}catch(e){}
 const fdate=ms=>new Date(ms).toLocaleDateString([],{dateStyle:"medium"});
 function sched(s){const S=stg(s),o={};let prev=new Date(s.poRecv).getTime();
@@ -548,7 +549,7 @@ function exportICS(){const t=Date.now(),E=[];
   if(false)add("a","SEND PO TO FACTORY: "+L,r+24*H);
   if(false){add("b","Yarn booking check (day 3): "+L,r+3*DY);add("c","YARN BOOKING DUE (day 7): "+L,r+7*DY)}
   if(false)add("d","DYEING DUE: "+L,new Date(s.dyeDue+"T09:00").getTime());
-  const sc=sched(s);["sent","yarnb","yarnr","knit","dye","cut","size","precv","sew"].forEach(k=>{const e=sc[k];if(e&&e.a===null&&e.p!==null&&has(s,k))add("p"+k,((stg(s).find(y=>y[0]===k)||[0,k])[1]).toUpperCase()+" DUE: "+L,e.p)});
+  const sc=sched(s);["erpu","sent","yarnb","yarnr","knit","dye","cut","size","precv","sew"].forEach(k=>{const e=sc[k];if(e&&e.a===null&&e.p!==null&&has(s,k))add("p"+k,((stg(s).find(y=>y[0]===k)||[0,k])[1]).toUpperCase()+" DUE: "+L,e.p)});
   if((s.acc||[]).some(x=>!x.d)&&s.accDue)add("h","ACCESSORIES IN-HOUSE DUE: "+L,new Date(s.accDue+"T09:00").getTime());
   if(s.sampleTo&&!s.buyerAp&&s.sampleDate)add("i","SAMPLE APPROVAL FOLLOW-UP: "+L,new Date(s.sampleDate+"T09:00").getTime()+5*DY);
   if(s.exf&&!d.exf){add("e","EX-FACTORY: "+L,new Date(s.exf+"T09:00").getTime());(s.ent||[]).forEach((e,i)=>{if(!e.sh&&e.exf&&e.exf!==s.exf)add("x"+i,"EX-FACTORY "+(e.name||"")+" PO "+(e.po||"")+": "+L,new Date(e.exf+"T09:00").getTime())});add("g","Ex-factory in 7 days: "+L,new Date(s.exf+"T09:00").getTime()-7*DY)}
@@ -572,6 +573,8 @@ function card(s){const SS=stg(s),n=SS.filter(x=>s.done[x[0]]).length,o=openId===
  let h='<div class="cd '+(s.type==="dev"?"cdv":"cor")+'"><div onclick="openId='+(o?"null":"'"+s.id+"'")+';render()" style="cursor:pointer">'+ring(Math.round(n/SS.length*100))+(s.img?'<img class="th" src="'+s.img+'" alt="">':"")+'<b>'+esc(s.style)+'</b> · '+esc(s.buyer)+(s.type==="dev"?"":" · PO "+esc(s.po))+'<div class="mu">'+esc((s.type==="dev"?"DEV · ":"")+(s.color?s.color+" · ":"")+(s.factory||"No factory"))+' · Qty '+esc(s.qty||"-")+' · Ex-factory '+dOnly(s.exf)+'</div><div class="bar"><i style="width:'+Math.round(n/SS.length*100)+'%"></i></div>'+(o?"":alHTML(s,false))+"</div>";
  if(o){h+=SB()+alHTML(s,false)+(editSt===s.id?stEdit(s,SS):'<div class="ch">'+SS.map(x=>'<button class="'+(s.done[x[0]]?"d":"")+'" onclick="tog(\''+s.id+"','"+x[0]+'\')">'+(s.done[x[0]]?"✓ ":"")+x[1]+"</button>").join("")+"</div>");
   h+='<div class="mu" style="margin-top:6px">'+(s.type==="dev"?"Development sample. Revision "+(s.rev||0):"PO received "+fd(new Date(s.poRecv).getTime()))+". Tap a stage to mark done or undo.</div>";
+  h+='<div class="row"><button onclick="editDet='+(editDet===s.id?'null':"'"+s.id+"'")+';render()">'+(editDet===s.id?"Close details":"Edit details")+'</button></div>';
+  if(editDet===s.id){const f=(k,l)=>'<label class="mu">'+l+'<input value="'+esc(s[k])+'" onchange="setF(\''+s.id+'\',\''+k+'\',this.value)"></label>';h+='<div class="row">'+f("style","Style no.")+f("buyer","Buyer")+'</div><div class="row">'+(s.type==="dev"?"":f("po","PO no."))+f("color","Colour")+'</div><div class="row">'+f("factory","Factory")+f("qty","Qty")+'</div>'}
   h+=(s.type==="dev"?"":entHTML(s));h+=schedHTML(s);h+=(s.type==="dev"?'<div class="row"><button onclick="rev(\''+s.id+'\')">+ Revised sample (Rev '+(s.rev||0)+')</button><button class="p" onclick="toRun(\''+s.id+'\')">Move to Orders (PO received)</button></div><div class="row"><label class="mu">Or upload the PO (PDF) to fill details and move to Orders<input type="file" accept="application/pdf" onchange="poToStyle(\''+s.id+'\',this.files[0])"></label></div>':'<div class="row">'+[["dye","Dyeing at (blank = in-house)"],["sew","Sewing at (blank = in-house)"],["wash","Wash at"]].map(x=>'<input placeholder="'+x[1]+'" value="'+esc((s.w||{})[x[0]])+'" onchange="setW(\''+s.id+"','"+x[0]+'\',this.value)">').join("")+"</div>");if(s.type!=="dev")h+='<div class="row"><label class="mu">PO received<input type="datetime-local" value="'+loc(s.poRecv)+'" onchange="setF(\''+s.id+'\',\'poRecv\',this.value)"></label></div>';
 h+='<div class="row"><button onclick="editSt='+(editSt===s.id?'null':"'"+s.id+"'")+';render()">'+(editSt===s.id?"Done editing steps":"Edit steps (move, rename, delete)")+"</button></div>";h+='<div class="row"><label class="mu">'+(s.type==="dev"?"Sample target date":"Ex-factory")+'<input type="date" value="'+esc(s.exf)+'" onchange="setF(\''+s.id+"','exf',this.value)\"></label></div>";
   h+="<h2>Print / embroidery quotes</h2>"+(s.q||[]).map((x,i)=>{const a=ana(s,x);return '<div class="al '+(x.st==="approved"?"g":x.st==="rejected"?"r":"a")+'"><b>'+esc(x.c?x.c+": ":"")+esc(x.sup)+"</b> · "+x.p+" · "+x.st+(a[0]?"<br><span class=\"mu\">"+esc(a[0])+"</span>":"")+(x.st==="pending"?'<div class="row"><button onclick="qset(\''+s.id+"',"+i+',\'approved\')">Approve</button><button onclick="qset(\''+s.id+"',"+i+',\'rejected\')">Reject</button></div>':"")+"</div>"}).join("");
@@ -584,7 +587,7 @@ h+=(s.docs&&s.docs.length?"<h2>Documents needed"+" ("+s.docs.filter(x=>x.d).leng
  return h+"</div>"}
 function addForm(){const f=(i,p,t)=>'<input id="'+i+'" '+(t?'type="'+t+'" ':"")+'placeholder="'+p+'">';const now=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
  return '<h2>New style</h2><div class="cd"><select id="f_type" onchange="typeCh()"><option value="run">Running order (PO received)</option><option value="dev">Development sample</option></select><label class="mu" id="po_up">Upload PO (PDF) to fill this form<input type="file" accept="application/pdf" onchange="readPO(this.files[0])"></label><div id="po_st" class="mu"></div><label class="mu">Upload tech pack (PDF) to list accessories<input type="file" accept="application/pdf" onchange="readTP2(this.files[0])"></label><div id="tp_st" class="mu"></div>'+f("f_buyer","Buyer")+'<div class="row">'+f("f_po","PO no.")+f("f_style","Style no.")+'</div><div class="row">'+f("f_qty","Qty")+f("f_col","Color")+f("f_fac","Factory")+'</div><div class="row"><label class="mu" id="recv_l">PO received<input id="f_recv" type="datetime-local" value="'+now+'"></label><label class="mu">Ex-factory<input id="f_exf" type="date"></label><label class="mu">Buying house date<input id="f_bh" type="date"></label></div><div class="row"><button class="p" onclick="addStyle()">Save style</button></div></div>'}
-let LASTH="",RFIRST=true;function render(soft){const T=[["ask","Ask me ("+qs().length+")"],["today","Today"],["styles","Styles ("+D.length+")"],["notes","Notes ("+N.length+")"],["add","+ New"]];
+let LASTH="",RFIRST=true;function render(soft){migErp();const T=[["ask","Ask me ("+qs().length+")"],["today","Today"],["styles","Styles ("+D.length+")"],["notes","Notes ("+N.length+")"],["add","+ New"]];
  let h=hero()+"<nav>"+T.map(t=>'<button class="'+(view===t[0]?"on":"")+'" onclick="go(\''+t[0]+"')\">"+ico(t[0])+t[1]+"</button>").join("")+"</nav>";
  if(msg){h+='<div class="al g">'+esc(msg)+"</div>";msg=""}
  if(qry.trim())h+=resultsV();else{if(view==="ask"||view==="today")h+=dash();if(view==="ask")h+=askV();if(view==="today")h+=today();
@@ -725,10 +728,10 @@ function gsItems(){const out=[],t=Date.now(),today=ymd(t),lim=TNAWIN>14?TNAWIN:3
  D.forEach(s=>{if(s.type==="dev")return;let o;try{o=sched(s)}catch(e){return}const sc=s.cal||{};
   for(const x of stg(s)){const k=x[0];if(k==="po")continue;const e=o[k]||{},due=e.p!=null?ymd(e.p):null,key="t:"+s.id+":"+k,title=("TNA: "+x[1]+" - "+s.style+" ("+s.buyer+")").slice(0,120);
    if(s.done&&s.done[k]){if(due&&due>=ymd(t-30*DY))out.push({k:key,done:1});continue}
-   if(!due||due<today)continue;const c=sc[k];if(c&&c.d===due&&c.id)continue;
+   if(!due||due<today)continue;const c=sc[k];
    if(new Date(due+"T10:00").getTime()-t>lim*DY)continue;
    const p=due.split("-"),st=Date.UTC(+p[0],+p[1]-1,+p[2],4,0);
-   out.push({k:key,t:title,st:st,m:30,a:[0],e:[],w:10*36e5,l:6e5})}});
+   out.push({k:key,t:title,st:st,m:30,a:[5760,0],e:[],w:10*36e5,l:6e5})}});
  return out}
 async function gsPost(body){const r=await fetch(GS.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow"});if(!r.ok)throw new Error("Server said "+r.status);let j;try{j=await r.json()}catch(e){throw new Error("The address does not look like your sync script")}if(!j||!j.ok)throw new Error((j&&j.error)||"Unknown answer");return j}
 function gsStore(){try{localStorage.setItem(K,JSON.stringify(D));localStorage.setItem("merch_notes_v1",JSON.stringify(N));localStorage.setItem("merch_dur",JSON.stringify(DUR))}catch(e){}}
