@@ -721,7 +721,7 @@ function gsH(v){return JSON.stringify(v,function(k,x){return k==="u"?undefined:x
 function gsRecs(){const R={};D.forEach(s=>{R["s:"+s.id]=s});N.forEach(n=>{R["n:"+n.d]=n});return R}
 function gsDirty(){if(!GS.url)return 0;const R=gsRecs();let c=0;for(const k in R)if(GS.h[k]!==gsH(R[k]))c++;if(GS.h["d:dur"]!==gsH(DUR))c++;for(const k in GS.h)if(k!=="d:dur"&&!(k in R))c++;return c}
 function gsLabel(){if(!GS.url)return"Offline copy, saved in this browser";if(!navigator.onLine)return"Offline, will sync when online";if(GSST.s==="sync")return"☁ Syncing...";if(GSST.s==="err")return"☁ Sync problem, will retry";return gsDirty()?"☁ Waiting to sync":(GS.last?"☁ Synced "+hhmm(GS.last):"☁ Connected")}
-function gsItems(){const out=[],t=Date.now(),today=ymd(t),lim=TNAWIN>14?TNAWIN:30;
+function gsItems(){const out=[],tn=[],t=Date.now(),today=ymd(t),lim=TNAWIN>14?TNAWIN:30;
  const add=(n,label,pid)=>{if(!n.rem)return;const k="r:"+pid+":"+n.d;if(n.rd){if(n.rem>t-30*DY)out.push({k:k,done:1});return}
   if(n.rem<t-36e5)return;out.push({k:k,t:("Reminder: "+(label?label+" - ":"")+cleanT(n.t)).slice(0,120),st:n.rem,m:15,a:[10,0],e:[10],w:9e5,l:12e4})};
  N.forEach(n=>add(n,"",""));D.forEach(s=>(s.notes||[]).forEach(n=>add(n,s.style+" ("+s.buyer+")",s.id)));
@@ -731,7 +731,9 @@ function gsItems(){const out=[],t=Date.now(),today=ymd(t),lim=TNAWIN>14?TNAWIN:3
    if(!due||due<today)continue;const c=sc[k];
    if(new Date(due+"T10:00").getTime()-t>lim*DY)continue;
    const p=due.split("-"),st=Date.UTC(+p[0],+p[1]-1,+p[2],4,0);
-   out.push({k:key,t:title,st:st,m:30,a:[5760,0],e:[],w:10*36e5,l:6e5})}});
+   tn.push({k:key,t:title,st:st,due:due,x:(s.exf||(s.ent||[]).map(q=>q.exf).filter(Boolean).sort()[0]||"9999-12-31"),o:stg(s).findIndex(z=>z[0]===k),id:String(s.id)})}});
+ const dm={};tn.forEach(i=>(dm[i.due]=dm[i.due]||[]).push(i));
+ Object.keys(dm).forEach(d=>{dm[d].sort((a,b)=>a.x<b.x?-1:a.x>b.x?1:a.id<b.id?-1:a.id>b.id?1:a.o-b.o).forEach((i,n)=>out.push({k:i.k,t:i.t,st:i.st+n*18e5,m:30,a:[5760,0],e:[],w:10*36e5,l:6e5}))});
  return out}
 async function gsPost(body){const r=await fetch(GS.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow"});if(!r.ok)throw new Error("Server said "+r.status);let j;try{j=await r.json()}catch(e){throw new Error("The address does not look like your sync script")}if(!j||!j.ok)throw new Error((j&&j.error)||"Unknown answer");return j}
 function gsStore(){try{localStorage.setItem(K,JSON.stringify(D));localStorage.setItem("merch_notes_v1",JSON.stringify(N));localStorage.setItem("merch_dur",JSON.stringify(DUR))}catch(e){}}
