@@ -206,7 +206,9 @@ function setF(id,f,v){const s=G(id);s[f]=f==="target"?parseFloat(v)||0:v;if(f===
 function addNote(id){const v=$("n_"+id).value.trim();if(!v)return;const o=mkNote(v);if(!o){msg=BADREM;return render()}G(id).notes.unshift(o);if(o.rem)msg="Reminder set for "+fd(o.rem);save()}
 function addQ(id){const sp=$("qs_"+id).value.trim(),c=$("qc_"+id).value.trim(),p=parseFloat($("qp_"+id).value);if(!sp||!(p>0))return;const s=G(id);s.q=s.q||[];s.q.push({c:c,sup:sp,p:p,st:"pending",d:Date.now()});save()}
 function qset(id,i,st){const s=G(id);s.q[i].st=st;if(st==="approved")s.q.forEach((x,j)=>{if(j!==i&&x.st==="pending"&&(x.c||"")===(s.q[i].c||""))x.st="open"});save()}
-let delId=null;function del(id){delId=id;render()}function del2(id){D=D.filter(s=>s.id!==id);openId=null;delId=null;save()}
+let delId=null;function del(id){delId=id;render()}var GDL=[];try{GDL=JSON.parse(localStorage.getItem("merch_gdl")||"[]")}catch(e){GDL=[]}
+function gdelAdd(keys){try{keys.forEach(k=>GDL.push({k:k,at:Date.now()}));GDL=GDL.filter(x=>x.at>Date.now()-30*DY).slice(-600);localStorage.setItem("merch_gdl",JSON.stringify(GDL))}catch(e){}}
+function del2(id){const s0=G(id);if(s0){try{const ks=[];stg(s0).forEach(x=>{if(x[0]!=="po")ks.push("t:"+id+":"+x[0])});(s0.notes||[]).forEach(n=>{if(n.rem)ks.push("r:"+id+":"+n.d)});gdelAdd(ks)}catch(e){}}D=D.filter(s=>s.id!==id);openId=null;delId=null;save()}
 function addStyle(){const g=i=>$(i).value.trim();if(!g("f_style")||(!g("f_po")&&g("f_type")!=="dev")){msg="Style no. and PO no. are required";return render()}
  const r=g("f_recv")||new Date().toISOString().slice(0,16),ex=g("f_exf")||(g("f_type")==="dev"?dueFrom(td(),-21):"");
  let dd="";if(ex&&g("f_type")!=="dev"){dd=new Date(new Date(ex+"T09:00").getTime()-45*DY).toISOString().slice(0,10)}
@@ -387,7 +389,7 @@ function addN(){const t=$("nn_t").value.trim();if(!t)return;const o=mkNote(t);if
  if(L.length){L.forEach(s=>{s.notes=s.notes||[];s.notes.unshift(Object.assign({},o))});msg="Note added to style "+L.map(s=>s.style).join(", ")+(o.rem?". Reminder set for "+fd(o.rem):"");save();return}
  N.unshift(Object.assign({id:"n"+Date.now(),sid:"",pin:false},o));msg="Note saved"+(o.rem?". Reminder set for "+fd(o.rem):"");saveN()}
 function nPin(id){const n=N.find(x=>x.id===id);if(n)n.pin=!n.pin;saveN()}
-function nDel2(id){N=N.filter(x=>x.id!==id);delN=null;saveN()}
+function nDel2(id){const n0=N.find(x=>x.id===id);if(n0&&n0.rem)gdelAdd(["r::"+n0.d]);N=N.filter(x=>x.id!==id);delN=null;saveN()}
 function noteHTML(n){const s=n.sid?G(n.sid):null;return '<div class="cd nt'+(n.pin?' pn':'')+'">'+(n.pin?'<span class="pl">PINNED</span>':'')+'<div style="white-space:pre-wrap">'+esc(n.t)+'</div><div class="mu" style="margin-top:6px">'+fd(n.d)+(n.rem?" · ⏰ "+fd(n.rem)+(n.rd?" (done)":""):"")+(s?' · <a href="#" onclick="openId=\''+s.id+'\';sub=\''+(s.type==="dev"?"dev":"run")+'\';view=\'styles\';render();return false">'+esc(s.style)+'</a>':"")+'</div><div class="row"><button onclick="nPin(\''+n.id+'\')">'+(n.pin?"Unpin":"Pin")+'</button>'+(delN===n.id?'<button onclick="nDel2(\''+n.id+'\')" style="color:var(--r)">Yes, delete</button><button onclick="delN=null;render()">Cancel</button>':'<button onclick="delN=\''+n.id+'\';render()" style="color:var(--r)">Delete</button>')+'</div></div>'}
 function nList(){const q=qry.trim().toLowerCase(),L=N.filter(n=>!q||(n.t+" "+((G(n.sid)||{}).style||"")).toLowerCase().includes(q));L.sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.d-a.d);return L.length?L.map(noteHTML).join(""):empty(q?"No note matches your search.":"No notes yet.<br>Write your first note above.")}
 function notesV(){const o=D.map(x=>'<option value="'+x.id+'">'+esc(x.style+" · "+x.buyer)+"</option>").join("");
@@ -445,8 +447,18 @@ function schedHTML(s){const S=stg(s),o=sched(s),t=Date.now(),tz=new Date().getTi
  return '<h2>Schedule</h2><div class="mu" style="margin:-2px 4px 6px">Planned dates follow your rules. Enter the Done date when a step finishes and the later steps move by themselves.</div><div class="sg sh"><span>Step</span><span>Planned</span><span>Done</span></div>'+rows}
 function setPlan(id,k,v){const s=G(id);if(k==="exf"){setF(id,"exf",v);return}s.plan=s.plan||{};if(v)s.plan[k]=v;else delete s.plan[k];save()}
 function setDone(id,k,v){const s=G(id);if(v)s.done[k]=new Date(v+"T12:00").toISOString();else if(k!=="po")delete s.done[k];save()}
+var HC={wk:[6],hol:"",dir:"before"},HOLS=null;try{Object.assign(HC,JSON.parse(localStorage.getItem("merch_hol")||"{}"))}catch(e){}
+const addD=(d,n)=>{const x=new Date(d+"T12:00:00");x.setDate(x.getDate()+n);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+function holParse(){HOLS=new Set();String(HC.hol||"").split(/[\s,;]+/).forEach(t=>{const m=t.match(/^(\d{4}-\d{2}-\d{2})(?:\.\.(\d{4}-\d{2}-\d{2}))?$/);if(!m)return;let x=m[1];const e=m[2]||m[1];for(let i=0;i<400&&x<=e;i++){HOLS.add(x);x=addD(x,1)}})}
+function isOff(d){if(!HOLS)holParse();return HC.wk.includes(new Date(d+"T12:00:00").getDay())||HOLS.has(d)}
+function workDay(d,today){if(!isOff(d))return d;const f=HC.dir==="after"?1:-1;let x=d;for(let i=0;i<40;i++){x=addD(x,f);if(!isOff(x))break}if(x<today){x=d;for(let i=0;i<40;i++){x=addD(x,1);if(!isOff(x))break}}return x}
+function holSave(){try{localStorage.setItem("merch_hol",JSON.stringify(HC))}catch(e){}HOLS=null;gsKick(1500);render()}
+function holWk(i,on){const a=HC.wk.filter(x=>x!==i);if(on)a.push(i);HC.wk=a.sort();holSave()}
+function holTxt(v){HC.hol=String(v||"").trim();holSave()}
+function holDir(v){HC.dir=v==="after"?"after":"before";holSave()}
+function holHTML(){if(!HOLS)holParse();const dn=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];return '<h2>Weekend and holidays</h2><div class="cd"><div class="mu">No calendar events are made on these days. An event that falls on one moves to the nearest working day. Set the same on every device. Planned dates in the app do not change.</div><div class="row" style="margin-top:8px">'+dn.map((n,i)=>'<label class="mu" style="display:flex;align-items:center;gap:4px;width:auto"><input type="checkbox" style="width:auto"'+(HC.wk.includes(i)?' checked':'')+' onchange="holWk('+i+',this.checked)"> '+n+'</label>').join("")+'</div><div class="mu" style="margin-top:8px">Holidays: dates like 2026-12-16, or ranges like 2026-12-28..2026-12-31. Separate with commas or new lines. ('+HOLS.size+' holiday days recognised)</div><textarea rows="3" onchange="holTxt(this.value)">'+esc(HC.hol)+'</textarea><div class="sg" style="grid-template-columns:1fr 130px;margin-top:8px"><span>Move events to</span><select onchange="holDir(this.value)"><option value="before"'+(HC.dir==="before"?" selected":"")+'>Day before</option><option value="after"'+(HC.dir==="after"?" selected":"")+'>Day after</option></select></div></div>'}
 function setDur(k,v){DUR[k]=Math.max(0,parseFloat(v)||0);try{localStorage.setItem("merch_dur",JSON.stringify(DUR))}catch(e){}save()}
-function rulesHTML(){return '<h2>Schedule rules</h2><div class="cd"><div class="mu">Days used to plan each step. Change them to match your buyer or factory.</div>'+RL.map(r=>'<div class="sg" style="grid-template-columns:1fr 76px"><span>'+r[1]+'</span><input type="number" min="0" value="'+DUR[r[0]]+'" onchange="setDur(\''+r[0]+'\',this.value)"></div>').join("")+'</div>'}
+function rulesHTML(){return '<h2>Schedule rules</h2><div class="cd"><div class="mu">Days used to plan each step. Change them to match your buyer or factory.</div>'+RL.map(r=>'<div class="sg" style="grid-template-columns:1fr 76px"><span>'+r[1]+'</span><input type="number" min="0" value="'+DUR[r[0]]+'" onchange="setDur(\''+r[0]+'\',this.value)"></div>').join("")+'</div>'+holHTML()}
 const LINK="https://claude.ai/artifact/1AanzCdRKCnkzLq6bbRaGJ";
 function helpHTMLold(){return '<h2>Phone and sharing</h2><div class="cd"><b>Use it on Android or any phone</b><div class="mu">1. Open this link in Chrome and sign in to Claude: <span style="user-select:all;word-break:break-all">'+LINK+'</span><br>2. Chrome menu (three dots), then Add to Home screen.<br>3. Sign in with the same Claude account on every device. When the top banner says Synced, your styles and notes follow you between desktop and phone.</div><div class="row"><button onclick="cpLink()">Copy app link</button></div><b style="display:block;margin-top:10px">Share with a colleague</b><div class="mu">Use Share on the Claude page of this app and send them the link. Each person gets their own private tracker and cannot see your data. Sync needs edit access. Without it, their data stays on their own device. Use Backup and Restore to move data between people.</div></div>'}
 function cpLink(){const bad=()=>{msg="Could not copy. Select the link and copy it.";render()};try{navigator.clipboard.writeText(LINK).then(()=>{msg="Link copied";render()},bad)}catch(e){bad()}}
@@ -730,8 +742,9 @@ function gsItems(){const out=[],tn=[],t=Date.now(),today=ymd(t),lim=TNAWIN>14?TN
    if(s.done&&s.done[k]){if(due&&due>=ymd(t-30*DY))out.push({k:key,done:1});continue}
    if(!due||due<today)continue;const c=sc[k];
    if(new Date(due+"T10:00").getTime()-t>lim*DY)continue;
-   const p=due.split("-"),st=Date.UTC(+p[0],+p[1]-1,+p[2],4,0);
-   tn.push({k:key,t:title,st:st,due:due,x:(s.exf||(s.ent||[]).map(q=>q.exf).filter(Boolean).sort()[0]||"9999-12-31"),o:stg(s).findIndex(z=>z[0]===k),id:String(s.id)})}});
+   const du2=workDay(due,today),p=du2.split("-"),st=Date.UTC(+p[0],+p[1]-1,+p[2],4,0),ttl=du2===due?title:title.slice(0,100)+" [due "+due.slice(8)+"/"+due.slice(5,7)+"]";
+   tn.push({k:key,t:ttl,st:st,due:du2,x:(s.exf||(s.ent||[]).map(q=>q.exf).filter(Boolean).sort()[0]||"9999-12-31"),o:stg(s).findIndex(z=>z[0]===k),id:String(s.id)})}});
+ GDL.filter(x=>x.at>t-30*DY).forEach(x=>out.push({k:x.k,done:1}));
  const dm={};tn.forEach(i=>(dm[i.due]=dm[i.due]||[]).push(i));
  Object.keys(dm).forEach(d=>{dm[d].sort((a,b)=>a.x<b.x?-1:a.x>b.x?1:a.id<b.id?-1:a.id>b.id?1:a.o-b.o).forEach((i,n)=>out.push({k:i.k,t:i.t,st:i.st+n*18e5,m:30,a:[5760,0],e:[],w:10*36e5,l:6e5}))});
  return out}
