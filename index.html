@@ -271,12 +271,13 @@ function tdoc(id,i){const s=G(id);s.docs[i].d=!s.docs[i].d;save()}
 async function readPO(f){if(!f)return;const st=$("po_st"),say=t=>{st.textContent=t};
  if(!window.pdfjsLib){say("PDF reader did not load. Go online and reload.");return}
  const sm=await claude.use("sample");if(!sm){say("AI reading is not available here. Connect Google sync and add the AI key in your script. Fill the form by hand.");return}
- say("Reading PDF...");
+ say("Reading PDF...");let picP=null,tick=null;
  try{pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  try{PIMG=(await pdfPic(f))||PIMG}catch(e){}
+  picP=pdfPic(f).catch(()=>"");
   const tx=await pdfText(f,8);
-  say("Sorting the PO numbers and quantities...");
-  const r=await sm.json(PO_PROMPT+tx.slice(0,12000));
+  const t0=Date.now();tick=setInterval(()=>say("Sorting the PO numbers and quantities... "+Math.round((Date.now()-t0)/1000)+" s. This can take up to a minute when Google's AI is busy."),1000);
+  let r;try{r=await sm.json(PO_PROMPT+tx.slice(0,12000))}finally{clearInterval(tick);tick=null}
+  PIMG=(await picP)||PIMG;
   ENT=poEnts(r);const E=ENT.filter(e=>e.po||e.qty),set=(i,v)=>{if(v&&$(i))$(i).value=String(v)};
   set("f_buyer",r.buyer);set("f_style",r.style);set("f_fac",r.factory);
   set("f_po",E.map(e=>e.po).filter(Boolean).join("/"));
@@ -287,7 +288,7 @@ async function readPO(f){if(!f)return;const st=$("po_st"),say=t=>{st.textContent
   PDOC=(Array.isArray(r.docs)?r.docs:[]).map(x=>String(x).slice(0,80));
   say("Filled from the PDF: "+(E.length?E.map(e=>(e.po||"?")+" = "+(e.qty||"?")).join(", "):"no PO numbers found")+". "+PDOC.length+" required documents found. Check every field, then save.");
   if(PIMG)st.insertAdjacentHTML("beforeend",'<br><img src="'+PIMG+'" alt="" style="width:110px;border-radius:10px;margin-top:6px">')}
- catch(e){say((typeof e==="string"?e:"Could not read this PDF: "+(e&&(e.message||e.code)||"unknown error"))+" The garment picture was still taken from page 1 (check it below). Fill the form by hand, or wait a minute and upload again.");
+ catch(e){if(tick)clearInterval(tick);if(picP){try{PIMG=(await picP)||PIMG}catch(x){}}say((typeof e==="string"?e:"Could not read this PDF: "+(e&&(e.message||e.code)||"unknown error"))+" The garment picture was still taken from page 1 (check it below). Fill the form by hand, or wait a minute and upload again.");
   if(PIMG)st.insertAdjacentHTML("beforeend",'<br><img src="'+PIMG+'" alt="" style="width:110px;border-radius:10px;margin-top:6px">')}}
 function tacc(id,i){const s=G(id);s.acc[i].d=!s.acc[i].d;save()}
 function addAcc(id){const v=$("ac_"+id).value.trim();if(!v)return;const s=G(id);s.acc=s.acc||[];s.acc.push({t:v,d:false});save()}
@@ -611,7 +612,7 @@ let LASTH="",RFIRST=true;function render(soft){migErp();const T=[["ask","Ask me 
  if(qry.trim())h+=resultsV();else{if(view==="ask"||view==="today")h+=dash();if(view==="ask")h+=askV();if(view==="today")h+=today();
  if(view==="styles"){const nr=D.filter(s=>s.type!=="dev").length;h+='<nav><button class="'+(sub==="run"?"on":"")+'" onclick="sub=\'run\';render()">Orders ('+nr+')</button><button class="'+(sub==="dev"?"on":"")+'" onclick="sub=\'dev\';render()">Development ('+(D.length-nr)+')</button></nav>';h+=listHTML()}
  if(view==="notes")h+=notesV();if(view==="add")h+=addForm();}
- h+=rulesHTML()+helpHTML();h+=calCard()+'<h2>Backup and Excel</h2><div class="cd"><div class="mu">Backup saves all your styles and notes in one file. Restore loads that file back, for example on a new phone. The Excel buttons move your styles to and from your Excel sheet.</div><div class="row"><button onclick="expX()">Export to Excel</button><label class="mu">Import Excel<input type="file" accept=".xlsx,.xls,.csv" onchange="impX(this.files[0])"></label><button onclick="exportJSON()">Backup (.json)</button><label class="mu">Restore backup<input type="file" accept=".json" onchange="importJSON(this.files[0])"></label></div></div>';
+ h+=rulesHTML()+helpHTML();h+=calCard()+'<h2>Backup and Excel</h2><div class="cd"><div class="mu">Backup saves all your styles and notes in one file. Restore loads that file back, for example on a new phone. The Excel buttons move your styles to and from your Excel sheet. <b>App version 12</b></div><div class="row"><button onclick="expX()">Export to Excel</button><label class="mu">Import Excel<input type="file" accept=".xlsx,.xls,.csv" onchange="impX(this.files[0])"></label><button onclick="exportJSON()">Backup (.json)</button><label class="mu">Restore backup<input type="file" accept=".json" onchange="importJSON(this.files[0])"></label></div></div>';
  $("sx").style.display=qry?"":"none";if(soft===true&&h===LASTH)return;LASTH=h;document.documentElement.style.setProperty("--ph",(performance.now()/1000).toFixed(2));const ap=$("app");ap.classList.toggle("first",RFIRST);RFIRST=false;ap.innerHTML=h}
 
 /* Google Calendar sync v2 */
