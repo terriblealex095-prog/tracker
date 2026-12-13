@@ -273,16 +273,22 @@ async function readPO(f){if(!f)return;const st=$("po_st"),say=t=>{st.textContent
  const sm=await claude.use("sample");if(!sm){say("AI reading is not available here. Connect Google sync and add the AI key in your script. Fill the form by hand.");return}
  say("Reading PDF...");
  try{pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
- const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;let tx="";
- for(let i=1;i<=Math.min(pdf.numPages,8);i++){const c=await(await pdf.getPage(i)).getTextContent();tx+=c.items.map(x=>x.str).join(" ")+"\n"}
- if(tx.trim().length<40){say("No readable text. This looks like a scanned PDF. Fill the form by hand.");return}
- say("Claude is sorting the details...");
- const r=await sm.json("You read a garment purchase order. Return ONLY JSON with keys: buyer, po, style, qty (total as text), color (all colors/combos joined with ' / '), factory, exf (ex-factory or ship date as YYYY-MM-DD, or ''), bh (buying house or in-house date as YYYY-MM-DD, or ''), recv (the PO date, order date or issue date as YYYY-MM-DD, or ''), docs (array of short strings: every document, sample, label, test report, trim approval or packing instruction this PO says is required, e.g. 'Packing list','PP sample','Shipping sample','Lab test report','Care label'). Use '' when not found. Never invent. PO text:\n"+tx.slice(0,12000));
- r.exf=nd(r.exf);r.bh=nd(r.bh);r.recv=nd(r.recv);if(r.recv&&$("f_recv"))$("f_recv").value=r.recv===td()?new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):r.recv+"T09:00";const m={f_buyer:r.buyer,f_po:r.po,f_style:r.style,f_qty:r.qty,f_col:r.color,f_exf:r.exf,f_bh:r.bh};
- for(const k in m)if(m[k]&&$(k))$(k).value=String(m[k]);
- PDOC=(Array.isArray(r.docs)?r.docs:[]).map(x=>String(x).slice(0,80));try{PIMG=(await pdfPic(f))||PIMG}catch(e){}
- say("Filled from the PDF. "+PDOC.length+" required documents found. Check every field, then save.")}
- catch(e){say("Could not read this PDF"+(e&&e.code==="not_granted"?" (permission declined)":"")+". Fill the form by hand.")}}
+  try{PIMG=(await pdfPic(f))||PIMG}catch(e){}
+  const tx=await pdfText(f,8);
+  say("Sorting the PO numbers and quantities...");
+  const r=await sm.json(PO_PROMPT+tx.slice(0,12000));
+  ENT=poEnts(r);const E=ENT.filter(e=>e.po||e.qty),set=(i,v)=>{if(v&&$(i))$(i).value=String(v)};
+  set("f_buyer",r.buyer);set("f_style",r.style);set("f_fac",r.factory);
+  set("f_po",E.map(e=>e.po).filter(Boolean).join("/"));
+  set("f_qty",E.length>1&&E.some(e=>qn(e.qty))?E.map(e=>e.qty?String(qn(e.qty)):"-").join("/"):(E.reduce((a,e)=>a+qn(e.qty),0)||""));
+  set("f_col",colU(E));
+  const ex=ENT.filter(e=>e.exf).map(e=>e.exf).sort(),bh=ENT.filter(e=>e.bh).map(e=>e.bh).sort();set("f_exf",ex[0]);set("f_bh",bh[0]);
+  const rc=nd(r.recv);if(rc&&$("f_recv"))$("f_recv").value=rc===td()?new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):rc+"T09:00";
+  PDOC=(Array.isArray(r.docs)?r.docs:[]).map(x=>String(x).slice(0,80));
+  say("Filled from the PDF: "+(E.length?E.map(e=>(e.po||"?")+" = "+(e.qty||"?")).join(", "):"no PO numbers found")+". "+PDOC.length+" required documents found. Check every field, then save.");
+  if(PIMG)st.insertAdjacentHTML("beforeend",'<br><img src="'+PIMG+'" alt="" style="width:110px;border-radius:10px;margin-top:6px">')}
+ catch(e){say((typeof e==="string"?e:"Could not read this PDF: "+(e&&(e.message||e.code)||"unknown error"))+" The garment picture was still taken from page 1 (check it below). Fill the form by hand, or wait a minute and upload again.");
+  if(PIMG)st.insertAdjacentHTML("beforeend",'<br><img src="'+PIMG+'" alt="" style="width:110px;border-radius:10px;margin-top:6px">')}}
 function tacc(id,i){const s=G(id);s.acc[i].d=!s.acc[i].d;save()}
 function addAcc(id){const v=$("ac_"+id).value.trim();if(!v)return;const s=G(id);s.acc=s.acc||[];s.acc.push({t:v,d:false});save()}
 function clrAcc(id){G(id).acc=[];save()}
