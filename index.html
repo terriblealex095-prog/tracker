@@ -154,15 +154,23 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 <script>window.OFFCOPY=true;
 (function(){
 const b64=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(",")[1]);f.onerror=rej;f.readAsDataURL(b)});
+window.aiTag=function(){return window.AIINFO?" ["+window.AIINFO.via+", "+window.AIINFO.s+" s]":""};
 const dl={save:async o=>{const a=document.createElement("a");a.href=URL.createObjectURL(o.data);a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}};
 let sm=null;
 function mk(){if(sm)return sm;sm=async()=>{throw "Use sample.json"};
 sm.limits=async()=>({images:{maxCount:4}});
 sm.json=async(p,o)=>{
  if(!navigator.onLine)throw "AI reading needs internet.";
- const im=await Promise.all(((o&&o.images)||[]).map(b64));
- const r=await gsPost({code:GS.code,ai:{prompt:String(p),images:im}});
- return r.data};
+ const im=await Promise.all(((o&&o.images)||[]).map(b64)),t0=Date.now(),ok=(o&&o.validate)||(()=>true);
+ const reqs=im.length?[{provider:"gemini",slot:2,d:0},{provider:"gemini",slot:3,d:0},{provider:"gemini",slot:0,d:8000}]:[{provider:"gemini",slot:2,d:0},{provider:"gemini",slot:3,d:0},{provider:"gemini",slot:1,d:7000},{provider:"groq",d:9000}];
+ const one=q=>gsPost({code:GS.code,ai:{prompt:String(p),images:im,provider:q.provider,slot:q.slot}}).then(r=>{if(!r||r.ok===false)throw new Error((r&&r.error)||"AI problem");return{d:r.data,via:r.via||q.provider}});
+ const attempt=()=>new Promise((resolve,reject)=>{let done=false,left=reqs.length,best=null;const errs=[];
+  const end=()=>{left--;if(left>0||done)return;done=true;best?resolve(best):reject(new Error(errs.find(m=>!/key is not set/i.test(m))||errs[0]||"AI reading failed. Check your AI key in the script."))};
+  setTimeout(()=>{if(done)return;done=true;best?resolve(best):reject(new Error("TIMEOUT"))},45000);
+  reqs.forEach(q=>setTimeout(()=>{if(done){end();return}one(q).then(w=>{if(done)return;if(ok(w.d)){done=true;resolve(w)}else if(!best)best=w;end()}).catch(e=>{errs.push(e.message||String(e));end()})},q.d))});
+ const slow=new Error("The AI is slow right now. Wait a minute and upload again.");let w;
+ try{w=await attempt()}catch(e1){if(e1.message==="TIMEOUT")throw slow;await new Promise(r=>setTimeout(r,2500));try{w=await attempt()}catch(e2){throw e2.message==="TIMEOUT"?slow:e2}}
+ window.AIINFO={via:w.via,s:Math.round((Date.now()-t0)/1000)};return w.d};
 return sm}
 window.claude={use:async n=>{
  if(n==="downloads")return dl;
@@ -246,11 +254,12 @@ function expX(){if(!window.XLSX){msg="Excel writer did not load. Go online and r
  save_("merch-tracker.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",XLSX.write(wb,{bookType:"xlsx",type:"array"}))}
 let PDOC=[],PACC=[],PTP="",PIMG="";
 const dueFrom=(ex,n)=>new Date(new Date(ex+"T09:00").getTime()-n*DY).toISOString().slice(0,10);
+function pdfRows(items){const it=items.filter(x=>x.str&&x.str.trim()),rows=[];it.forEach(x=>{const y=x.transform[5],h=x.height||x.transform[3]||8;let r=rows.find(q=>Math.abs(q.y-y)<=Math.max(2,h*0.4));if(!r){r={y,c:[]};rows.push(r)}r.c.push(x)});rows.sort((a,b)=>b.y-a.y);return rows.map(r=>{r.c.sort((a,b)=>a.transform[4]-b.transform[4]);let s="",end=null;r.c.forEach(x=>{const x0=x.transform[4],h=x.height||8;if(end!==null){const g=x0-end;s+=g>h*1.2?" | ":g>h*0.15?" ":""}s+=x.str.replace(/\s+$/,"");end=x0+(x.width||0)});return s.trim()}).join("\n")}
 async function pdfText(f,max){if(!window.pdfjsLib)throw "PDF reader did not load. Go online and reload.";
  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
- const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;let tx="";
- for(let i=1;i<=Math.min(pdf.numPages,max);i++){const c=await(await pdf.getPage(i)).getTextContent();tx+=c.items.map(x=>x.str).join(" ")+"\n"}
- if(tx.trim().length<40)throw "No readable text. Scanned or picture-only PDFs cannot be read.";return tx}
+ const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;let tx="",nch=0;
+ for(let i=1;i<=Math.min(pdf.numPages,max);i++){const c=await(await pdf.getPage(i)).getTextContent(),r=pdfRows(c.items);nch+=r.trim().length;tx+="--- page "+i+" ---\n"+r+"\n"}
+ if(nch<40)throw "No readable text. Scanned or picture-only PDFs cannot be read.";return tx}
 async function askJ(p){const sm=await claude.use("sample");if(!sm)throw "AI reading is not available here. Connect Google sync and add the AI key in your script.";return sm.json(p)}
 const accFmt=r=>(r.items||[]).slice(0,40).map(x=>String(x.name||"").trim()+(x.detail?" - "+String(x.detail).trim():"")+(x.qty?" ("+String(x.qty).trim()+")":"")).filter(x=>x.length>1).map(x=>x.slice(0,160));
 async function readTPnew(f){if(!f)return;const st=$("tp_st"),say=t=>{st.textContent=t};
@@ -275,7 +284,8 @@ async function readPO(f){if(!f)return;const st=$("po_st"),say=t=>{st.textContent
  try{pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   const tx=await pdfText(f,8);
   const t0=Date.now();tick=setInterval(()=>say("Sorting the PO numbers and quantities... "+Math.round((Date.now()-t0)/1000)+" s. This can take up to a minute when Google's AI is busy."),1000);
-  let r;try{r=await sm.json(PO_PROMPT+tx.slice(0,12000))}finally{clearInterval(tick);tick=null}
+  const tn=tx.replace(/[\s,.|]/g,""),inTx=v=>{const d=String(v||"").replace(/\D/g,"");return !d||tn.includes(d)};
+  let r;try{r=await sm.json(PO_PROMPT+tx.slice(0,12000),{validate:z=>Array.isArray(z.entities)&&z.entities.length>0&&z.entities.every(e=>inTx(e.po))})}finally{clearInterval(tick);tick=null}
   ENT=poEnts(r);const E=ENT.filter(e=>e.po||e.qty),set=(i,v)=>{if(v&&$(i))$(i).value=String(v)};
   set("f_buyer",r.buyer);set("f_style",r.style);set("f_fac",r.factory);
   set("f_po",E.map(e=>e.po).filter(Boolean).join("/"));
@@ -284,7 +294,8 @@ async function readPO(f){if(!f)return;const st=$("po_st"),say=t=>{st.textContent
   const ex=ENT.filter(e=>e.exf).map(e=>e.exf).sort(),bh=ENT.filter(e=>e.bh).map(e=>e.bh).sort();set("f_exf",ex[0]);set("f_bh",bh[0]);
   const rc=nd(r.recv);if(rc&&$("f_recv"))$("f_recv").value=rc===td()?new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):rc+"T09:00";
   PDOC=(Array.isArray(r.docs)?r.docs:[]).map(x=>String(x).slice(0,80));
-  say("Filled from the PDF: "+(E.length?E.map(e=>(e.po||"?")+" = "+(e.qty||"?")).join(", "):"no PO numbers found")+". "+PDOC.length+" required documents found. Check every field, then save.")}
+  const warn=[];ENT.forEach(e=>{if(e.po&&!inTx(e.po))warn.push("PO "+e.po+" was not found in the PDF text");if(e.qty&&qn(e.qty)&&!inTx(String(qn(e.qty))))warn.push("quantity "+e.qty+" of PO "+(e.po||"?")+" is not written as is in the PDF (it may be a sum)")});
+  say((warn.length?"CHECK: "+warn.join("; ")+". ":"")+"Filled from the PDF: "+(E.length?E.map(e=>(e.po||"?")+" = "+(e.qty||"?")).join(", "):"no PO numbers found")+". "+PDOC.length+" required documents found. Check every field, then save."+aiTag())}
  catch(e){if(tick)clearInterval(tick);say((typeof e==="string"?e:"Could not read this PDF: "+(e&&(e.message||e.code)||"unknown error"))+" Fill the form by hand, or wait a minute and upload again.")}}
 function tacc(id,i){const s=G(id);s.acc[i].d=!s.acc[i].d;save()}
 function addAcc(id){const v=$("ac_"+id).value.trim();if(!v)return;const s=G(id);s.acc=s.acc||[];s.acc.push({t:v,d:false});save()}
@@ -312,18 +323,19 @@ function stEd(id,i,op,v){const s=G(id);if(!s.stages)s.stages=stg(s).map(x=>x.sli
  save()}
 const loc=i=>i?new Date(new Date(i).getTime()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):"";
 function typeCh(){const d=$("f_type").value==="dev";["f_po","po_up","po_st","recv_l"].forEach(i=>{if($(i))$(i).style.display=d?"none":""})}
-async function pdfImgs(f,n){const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise,out=[];for(let i=1;i<=Math.min(pdf.numPages,n);i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1.3}),c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;out.push(await new Promise(r=>c.toBlob(r,"image/jpeg",.8)))}return out}
-async function readTP2(f){if(!f)return;const st=$("tp_st"),say=t=>{st.textContent=t};
- try{say("Reading tech pack...");try{PIMG=(await pdfPic(f))||PIMG}catch(e){}const sm=await claude.use("sample");if(!sm)throw "AI reading is not available here. Connect Google sync and add the AI key in your script.";
+async function pdfImgs(f,n){const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise,out=[];for(let i=1;i<=Math.min(pdf.numPages,n);i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1.1}),c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;out.push(await new Promise(r=>c.toBlob(r,"image/jpeg",.65)))}return out}
+async function readTP2(f){if(!f)return;const st=$("tp_st"),say=t=>{st.textContent=t};let picP=null;
+ try{say("Reading tech pack...");picP=pdfPic(f).catch(()=>"");const sm=await claude.use("sample");if(!sm)throw "AI reading is not available here. Connect Google sync and add the AI key in your script.";
  let tx="",im=[];
  try{tx=await pdfText(f,15)}catch(e){if(typeof e==="string"&&e.indexOf("No readable")===0){const L=(await sm.limits()).images;if(!L)throw "This PDF is picture-only and picture reading is not available here.";say("Picture PDF. Reading the pages as images...");im=await pdfImgs(f,Math.min(L.maxCount||4,6))}else throw e}
- const p=`You read a garment tech pack. Return ONLY JSON like {"buyer":"","style":"style number or name","color":"all colors joined with ' / '","items":[{"name":"","detail":"size, material, colour, placement","qty":"per garment, if stated"}]}. items = every accessory and trim to buy, only if the tech pack mentions it (labels, hang tag, polybag, carton, zipper, buttons, drawcord, elastic, thread, interlining, tapes and similar). Use '' when not found. Never invent.`+(tx?"\nTech pack text:\n"+tx.slice(0,15000):"\nThe tech pack pages are the attached images.");
- const r=await(im.length?sm.json(p,{images:im}):sm.json(p));
+ const p=`You read a garment tech pack. The text keeps the page layout: each line is one row of the page and ' | ' separates the columns, so read each table row across (name | detail | quantity). Return ONLY JSON like {"buyer":"","style":"style number or name","color":"all colors joined with ' / '","items":[{"name":"","detail":"size, material, colour, placement","qty":"per garment, if stated"}]}. items = every accessory and trim to buy, only if the tech pack mentions it (labels, hang tag, polybag, carton, zipper, buttons, drawcord, elastic, thread, interlining, tapes and similar). Use '' when not found. Never invent.`+(tx?"\nTech pack text:\n"+tx.slice(0,15000):"\nThe tech pack pages are the attached images.");
+ const t0=Date.now(),tk=setInterval(()=>say("Reading tech pack... "+Math.round((Date.now()-t0)/1000)+" s"),1000);let r;try{r=await(im.length?sm.json(p,{images:im}):sm.json(p))}finally{clearInterval(tk)}
+ PIMG=(await picP)||PIMG;
  const m={f_buyer:r.buyer,f_style:r.style,f_col:r.color};for(const k in m)if(m[k]&&$(k)&&!$(k).value)$(k).value=String(m[k]);
  if($("f_type").value==="dev")$("f_exf").value=dueFrom(td(),-21);
  PACC=accFmt(r);PTP=f.name;
- say("Tech pack read. "+PACC.length+" accessories found. Buyer and style filled where found. Sample target date set 21 days from today."+(PICAI?"":" The garment could not be found on page 1, so a rough crop is used. You can replace the picture later on the style.")+" Check, then tap Save style.");if(PIMG)st.insertAdjacentHTML("beforeend",'<br><img src="'+PIMG+'" alt="" style="width:110px;border-radius:10px;margin-top:6px">')}
- catch(e){say((typeof e==="string"?e:"Could not read this tech pack: "+(e&&(e.message||e.code)||"unknown error"))+" The garment picture was still taken from page 1 (check it below). Fill the rest by hand, or wait a minute and upload again.");if(PIMG)st.insertAdjacentHTML("beforeend",'<br><img src="'+PIMG+'" alt="" style="width:110px;border-radius:10px;margin-top:6px">')}}
+ say("Tech pack read. "+PACC.length+" accessories found. Buyer and style filled where found. Sample target date set 21 days from today."+(PICAI?"":" The garment could not be found on page 1, so a rough crop is used. You can replace the picture later on the style.")+" Check, then tap Save style."+aiTag());if(PIMG)st.insertAdjacentHTML("beforeend",'<br><img src="'+PIMG+'" alt="" style="width:110px;border-radius:10px;margin-top:6px">')}
+ catch(e){if(picP){try{PIMG=(await picP)||PIMG}catch(x){}}say((typeof e==="string"?e:"Could not read this tech pack: "+(e&&(e.message||e.code)||"unknown error"))+" The garment picture was still taken from page 1 (check it below). Fill the rest by hand, or wait a minute and upload again.");if(PIMG)st.insertAdjacentHTML("beforeend",'<br><img src="'+PIMG+'" alt="" style="width:110px;border-radius:10px;margin-top:6px">')}}
 const SB=()=>'<div class="row"><button class="p" onmousedown="event.preventDefault()" onclick="mini()">Save &amp; minimize</button></div>';
 function mini(){const id=openId,n=id?$("n_"+id):null,nv=n?n.value.trim():"";const a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur();if(nv&&G(id))G(id).notes.unshift(mkNote(nv)||{t:nv,d:Date.now()});openId=null;editSt=null;delId=null;msg="Saved. Style minimized.";save();window.scrollTo(0,0)}
 const ICO={ask:'<path d="M4 5h16v11H9l-5 4z"/>',today:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',styles:'<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',add:'<path d="M12 5v14M5 12h14"/>',notes:'<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/>'};
@@ -352,7 +364,7 @@ async function pdfPic(f){PICAI=false;
  await pg.render({canvasContext:c.getContext("2d"),viewport:v2}).promise;
  const crop=(x,y,w,h)=>{const k=document.createElement("canvas");k.width=Math.round(w*c.width);k.height=Math.round(h*c.height);k.getContext("2d").drawImage(c,x*c.width,y*c.height,k.width,k.height,0,0,k.width,k.height);return toJ(k,k.width,k.height,520)};
  try{const sm=await claude.use("sample"),L=sm&&(await sm.limits()).images;
-  if(L){const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",.8));
+  if(L){const sc=document.createElement("canvas"),f2=Math.min(1,900/c.width);sc.width=Math.round(c.width*f2);sc.height=Math.round(c.height*f2);sc.getContext("2d").drawImage(c,0,0,sc.width,sc.height);const blob=await new Promise(r=>sc.toBlob(r,"image/jpeg",.7));
    const b=await sm.json("This is page 1 of a garment tech pack. Find the ONE main garment picture: a photo, sketch or flat technical drawing of the whole garment (for example a T-shirt). If there are several views, choose the front view. Ignore tables, text, logos, size charts, measurement diagrams and colour swatches. Return ONLY JSON like {\"ymin\":100,\"xmin\":200,\"ymax\":600,\"xmax\":700} giving the tightest box around that garment, on a scale from 0 to 1000 where 0,0 is the top-left corner of the page and 1000,1000 is the bottom-right corner. If you cannot see any garment picture return {\"none\":true}.",{images:[blob]});
    if(b&&!b.none){const q=boxFrac(b);if(q){PICAI=true;return crop(q[0],q[1],q[2],q[3])}}}}catch(e){}
  return crop(.1,.05,.8,.45)}
@@ -531,7 +543,7 @@ function addForm(){const f=(i,p,t)=>'<input id="'+i+'" '+(t?'type="'+t+'" ':"")+
 function addStyle2(){if($("f_type").value!=="dev"){const E=ENT.filter(e=>e.po||e.qty||e.name),sv=(i,v)=>{$(i).value=v},q=E.reduce((a,e)=>a+qn(e.qty),0),ex=E.filter(e=>e.exf).map(e=>e.exf).sort(),bh=E.filter(e=>e.bh).map(e=>e.bh).sort();
   sv("f_po",E.map(e=>e.po).filter(Boolean).join("/"));sv("f_qty",E.length>1&&E.some(e=>qn(e.qty))?E.map(e=>e.qty?String(qn(e.qty)):"-").join("/"):(q?String(q):""));sv("f_col",colU(E)||$("f_col").value);sv("f_exf",ex[0]||"");sv("f_bh",bh[0]||"")}
  addStyle()}
-const PO_PROMPT=`You read a garment purchase order. It can list several PO numbers, and each PO number has its own quantity. Return ONLY JSON with keys: buyer, style, factory, recv (the PO date or issue date as YYYY-MM-DD, or ''), docs (array of short strings: every document, sample, label, test report, trim approval or packing instruction the PO requires), totalQty (grand total pieces as text, or ''), entities (array with ONE item for EACH different PO number, at most 6, in the order printed; each item has name (the entity, company, brand or country as printed, or ''), po (that PO number only, digits as printed), qty (the pieces for THAT PO number only, adding up its colors and sizes if needed, never the grand total and never another PO's quantity), colors (array of color names for that PO), exf (ex-factory or ship date for that PO as YYYY-MM-DD, or ''), bh (buying house or in-house date as YYYY-MM-DD, or '')). Never merge two PO numbers into one item and never give two PO numbers the same quantity unless the PO says so. If the PO has only one PO number, return one item. Use '' when not found. Never invent. PO text:\n`;
+const PO_PROMPT=`You read a garment purchase order. The text keeps the page layout: each line is one row of the page and ' | ' separates the columns, so read every table row across. A quantity belongs to the PO number in the SAME row or in the same block. It can list several PO numbers, and each PO number has its own quantity. Return ONLY JSON with keys: buyer, style, factory, recv (the PO date or issue date as YYYY-MM-DD, or ''), docs (array of short strings: every document, sample, label, test report, trim approval or packing instruction the PO requires), totalQty (grand total pieces as text, or ''), entities (array with ONE item for EACH different PO number, at most 6, in the order printed; each item has name (the entity, company, brand or country as printed, or ''), po (that PO number only, digits as printed), qty (the pieces for THAT PO number only, adding up its colors and sizes if needed, never the grand total and never another PO's quantity), colors (array of color names for that PO), exf (ex-factory or ship date for that PO as YYYY-MM-DD, or ''), bh (buying house or in-house date as YYYY-MM-DD, or '')). Never merge two PO numbers into one item and never give two PO numbers the same quantity unless the PO says so. If the PO has only one PO number, return one item. Use '' when not found. Never invent. PO text:\n`;
 const poEnts=r=>{const a=(Array.isArray(r.entities)?r.entities:[]).slice(0,6).map(e=>({name:String(e.name||""),po:String(e.po||""),qty:String(e.qty||"").split(",").join(""),col:(Array.isArray(e.colors)?e.colors:[]).map(c=>String(c&&typeof c==="object"?(c.color||""):c)).filter(Boolean).join(" / "),exf:nd(e.exf),bh:nd(e.bh)}));return a.length?a:[EC()]};
 async function readPO2(f){if(!f)return;const st=$("po_st"),say=t=>{st.textContent=t};
  try{say("Reading PO...");try{PIMG=(await pdfPic(f))||PIMG}catch(e){}const tx=await pdfText(f,8);say("Sorting the details by entity...");const r=await askJ(PO_PROMPT+tx.slice(0,12000));
@@ -617,7 +629,7 @@ let LASTH="",RFIRST=true;function render(soft){migErp();const T=[["ask","Ask me 
  if(qry.trim())h+=resultsV();else{if(view==="ask"||view==="today")h+=dash();if(view==="ask")h+=askV();if(view==="today")h+=today();
  if(view==="styles"){const nr=D.filter(s=>s.type!=="dev").length;h+='<nav><button class="'+(sub==="run"?"on":"")+'" onclick="sub=\'run\';render()">Orders ('+nr+')</button><button class="'+(sub==="dev"?"on":"")+'" onclick="sub=\'dev\';render()">Development ('+(D.length-nr)+')</button></nav>';h+=listHTML()}
  if(view==="notes")h+=notesV();if(view==="add")h+=addForm();}
- h+=rulesHTML()+helpHTML();h+=calCard()+'<h2>Backup and Excel</h2><div class="cd"><div class="mu">Backup saves all your styles and notes in one file. Restore loads that file back, for example on a new phone. The Excel buttons move your styles to and from your Excel sheet. <b>App version 15</b></div><div class="row"><button onclick="expX()">Export to Excel</button><label class="mu">Import Excel<input type="file" accept=".xlsx,.xls,.csv" onchange="impX(this.files[0])"></label><button onclick="exportJSON()">Backup (.json)</button><label class="mu">Restore backup<input type="file" accept=".json" onchange="importJSON(this.files[0])"></label></div></div>';
+ h+=rulesHTML()+helpHTML();h+=calCard()+'<h2>Backup and Excel</h2><div class="cd"><div class="mu">Backup saves all your styles and notes in one file. Restore loads that file back, for example on a new phone. The Excel buttons move your styles to and from your Excel sheet. <b>App version 18</b></div><div class="row"><button onclick="expX()">Export to Excel</button><label class="mu">Import Excel<input type="file" accept=".xlsx,.xls,.csv" onchange="impX(this.files[0])"></label><button onclick="exportJSON()">Backup (.json)</button><label class="mu">Restore backup<input type="file" accept=".json" onchange="importJSON(this.files[0])"></label></div></div>';
  $("sx").style.display=qry?"":"none";if(soft===true&&h===LASTH)return;LASTH=h;document.documentElement.style.setProperty("--ph",(performance.now()/1000).toFixed(2));const ap=$("app");ap.classList.toggle("first",RFIRST);RFIRST=false;ap.innerHTML=h}
 
 /* Google Calendar sync v2 */
